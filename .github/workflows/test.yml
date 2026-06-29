@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['snapshot', '29.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          version: ${{ matrix.version }}
+      - run: emacs --version | head -1
+
+  # nix-emacs-ci serves macOS too; kept non-blocking since the aarch64-darwin
+  # cache coverage can vary (a miss means a slow source build, not a failure).
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          version: snapshot
+      - run: emacs --version | head -1

@@ -1,0 +1,53 @@
+name: 'setup-emacs (d12frosted)'
+description: >-
+  Install Emacs in CI via nix-emacs-ci, without hitting the rate-limited GitHub
+  API. A throttle-proof drop-in for purcell/setup-emacs.
+author: 'd12frosted'
+branding:
+  icon: 'edit-3'
+  color: 'purple'
+
+inputs:
+  version:
+    description: >-
+      Emacs version to install, e.g. "29.4", "30.1", or "snapshot". Maps to the
+      matching nix-emacs-ci attribute (emacs-29-4, emacs-30-1, emacs-snapshot).
+    required: false
+    default: 'snapshot'
+  nix-emacs-ci-ref:
+    description: 'Git ref of purcell/nix-emacs-ci to install from.'
+    required: false
+    default: 'master'
+
+runs:
+  using: 'composite'
+  steps:
+    # Why this action exists: purcell/setup-emacs installs Emacs with
+    # `nix profile install github:purcell/nix-emacs-ci#...`, and nix resolves
+    # that github: reference through api.github.com. From GitHub-hosted runners
+    # that call is throttled with HTTP 429 ("temporarily being throttled" /
+    # scraping) -- a *secondary* rate limit keyed to the shared runner IP that
+    # authentication does NOT bypass (verified: an authenticated request 429s
+    # with a full 5000/hr quota unused). So we never touch api.github.com:
+    #   1. install nix from releases.nixos.org and wire up the emacs-ci cache
+    #   2. install Emacs from the codeload tarball (github.com/.../archive),
+    #      which is served by codeload.github.com, not api.github.com
+    - name: Install Nix with the emacs-ci binary cache
+      uses: cachix/install-nix-action@v30
+      with:
+        extra_nix_config: |
+          extra-substituters = https://emacs-ci.cachix.org
+          extra-trusted-public-keys = emacs-ci.cachix.org-1:B5FVOrxhXXrOL0S+tQ7USrhjMT5iOPH+QN9q0NItom4=
+
+    - name: Install Emacs
+      shell: bash
+      env:
+        EMACS_VERSION: ${{ inputs.version }}
+        NIX_EMACS_CI_REF: ${{ inputs.nix-emacs-ci-ref }}
+      run: |
+        set -euo pipefail
+        attr="emacs-${EMACS_VERSION//./-}"
+        echo "Installing ${attr} from purcell/nix-emacs-ci@${NIX_EMACS_CI_REF} (via codeload tarball, no api.github.com)"
+        nix-env -iA "${attr}" \
+          -f "https://github.com/purcell/nix-emacs-ci/archive/${NIX_EMACS_CI_REF}.tar.gz"
+        emacs --version | head -1

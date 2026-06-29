@@ -1,0 +1,73 @@
+* setup-emacs
+
+Install Emacs in GitHub Actions via [[https://github.com/purcell/nix-emacs-ci][nix-emacs-ci]], without hitting the rate-limited
+GitHub API. A throttle-proof drop-in for [[https://github.com/purcell/setup-emacs][purcell/setup-emacs]].
+
+** Usage
+
+#+begin_src yaml
+  - uses: d12frosted/setup-emacs@v1
+    with:
+      version: snapshot   # or 29.4, 30.1, ...
+  - run: emacs --version
+#+end_src
+
+In a matrix:
+
+#+begin_src yaml
+  jobs:
+    test:
+      strategy:
+        matrix:
+          emacs: ['29.4', '30.1', 'snapshot']
+      runs-on: ubuntu-latest
+      steps:
+        - uses: actions/checkout@v4
+        - uses: d12frosted/setup-emacs@v1
+          with:
+            version: ${{ matrix.emacs }}
+        - run: emacs --version
+#+end_src
+
+** Inputs
+
+| Input              | Default    | Description                                                              |
+|--------------------+------------+--------------------------------------------------------------------------|
+| =version=          | =snapshot= | Emacs version, e.g. =29.4=, =30.1=, =snapshot=. Maps to the matching     |
+|                    |            | nix-emacs-ci attribute (=emacs-29-4=, =emacs-snapshot=, ...).            |
+| =nix-emacs-ci-ref= | =master=   | Git ref of =purcell/nix-emacs-ci= to install from.                       |
+
+** Why this exists
+
+=purcell/setup-emacs= installs Emacs with =nix profile install
+github:purcell/nix-emacs-ci#emacs-<version>=, and nix resolves that =github:=
+reference through =api.github.com=. From GitHub-hosted runners that call gets
+throttled with =HTTP 429= ("This endpoint is temporarily being throttled" /
+scraping).
+
+This is a *secondary* (anti-abuse) rate limit keyed to the *shared* runner IP
+hitting one heavily-used endpoint -- and authentication does **not** bypass it.
+Verified in a sandbox: an authenticated request to that endpoint returns =429=
+with a full =5000/hr= quota completely unused, while passing a token to nix
+(system =nix.conf=, explicit =--option access-tokens=) makes no difference.
+
+So this action never calls =api.github.com=:
+
+1. Install nix from =releases.nixos.org= and wire up the =emacs-ci= Cachix
+   binary cache (so Emacs is downloaded, not built).
+2. Install Emacs from the codeload tarball
+   (=github.com/purcell/nix-emacs-ci/archive/<ref>.tar.gz=), which is served by
+   =codeload.github.com=, not =api.github.com=.
+
+A clean run installs =emacs-snapshot= from cache in roughly 20 seconds.
+
+** Platforms
+
+Linux and macOS (nix-based; no Windows, same as =purcell/setup-emacs=). There is
+no binary cache for ARM Linux, so on =arm64= Linux runners Emacs is built from
+source.
+
+** Credits
+
+Stands entirely on [[https://github.com/purcell/nix-emacs-ci][purcell/nix-emacs-ci]] and [[https://github.com/purcell/setup-emacs][purcell/setup-emacs]] by Steve Purcell --
+this is just a thin wrapper that swaps the API-based fetch for the tarball.
