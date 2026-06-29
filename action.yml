@@ -1,7 +1,5 @@
 name: 'setup-emacs (d12frosted)'
-description: >-
-  Install Emacs in CI via nix-emacs-ci, without hitting the rate-limited GitHub
-  API. A throttle-proof drop-in for purcell/setup-emacs.
+description: 'Install Emacs in CI via nix-emacs-ci, avoiding GitHub API rate limits. A throttle-proof purcell/setup-emacs drop-in.'
 author: 'd12frosted'
 branding:
   icon: 'edit-3'
